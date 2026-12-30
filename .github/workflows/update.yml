@@ -11,32 +11,37 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Generate payloads.json from latest release
         run: |
-          python3 - << 'EOF'
-          import json, urllib.request
+          gh api repos/Andrew-dll/AniketosHEN_2.0/releases/latest > release.json
+          TAG=$(python3 -c 'import json; print(json.load(open("release.json"))["tag_name"])')
+          gh release download "$TAG" --repo Andrew-dll/AniketosHEN_2.0 --pattern "AniketosHEN.elf.sha256" -O checksum.txt || true
 
-          repo = "Andrew-dll/AniketosHEN_2.0"
-          api_url = f"https://github.com{repo}/releases/latest"
-          req = urllib.request.Request(api_url, headers={"User-Agent": "gh-action"})
-          with urllib.request.urlopen(req) as resp:
-              data = json.loads(resp.read().decode())
+          python3 - << 'EOF'
+          import json, os
+
+          with open("release.json") as f:
+              data = json.load(f)
 
           tag = data["tag_name"]
           pub_date = data["published_at"][:10]
           elf_url = ""
-          checksum = ""
 
           for asset in data.get("assets", []):
               if asset["name"] == "AniketosHEN.elf":
                   elf_url = asset["browser_download_url"]
-              elif asset["name"] == "AniketosHEN.elf.sha256":
-                  sha_req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "gh-action"})
-                  with urllib.request.urlopen(sha_req) as sresp:
-                      checksum = sresp.read().decode().strip().split()[0]
+
+          checksum = ""
+          if os.path.exists("checksum.txt"):
+              with open("checksum.txt") as cf:
+                  parts = cf.read().strip().split()
+                  if parts:
+                      checksum = parts[0]
 
           entry = {
               "id": "aniketoshen",
@@ -60,10 +65,11 @@ jobs:
           with open("payloads.json", "w") as f:
               json.dump(out, f, indent=2)
           EOF
+          rm -f release.json checksum.txt
 
       - name: Commit and push if changed
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@https://github.com"
+          git config user.email "github-actions[bot]@noreply.github.local"
           git add payloads.json
           git diff --quiet && git diff --staged --quiet || (git commit -m "Update AniketosHEN" && git push)
