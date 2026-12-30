@@ -58,7 +58,7 @@ jobs:
               entry["checksum"] = checksum
 
           out = {
-              "name": "AniketosHEN Auto Repo",
+              "name": "AniketosHEN Repository",
               "payloads": [entry]
           }
 
